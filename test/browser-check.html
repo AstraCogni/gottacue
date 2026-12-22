@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026 AstraCogni. SPDX-License-Identifier: AGPL-3.0-or-later. See LICENSE and NOTICE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>measure harness</title>
+<link rel="stylesheet" href="../src/css/prompter.css">
+</head>
+<body>
+
+<!-- The prompter half of index.html, standing alone. app.js and editor.js are
+     omitted on purpose: they boot against the editor DOM, and what is under
+     test here is the geometry pipeline, not the wiring. -->
+<section id="screen-prompt" class="screen active">
+  <div id="stage">
+    <div id="viewport">
+      <div id="track"></div>
+      <div id="cue"></div>
+    </div>
+  </div>
+</section>
+
+<pre id="out"></pre>
+
+<script src="../src/js/sample.js"></script>
+<script src="../src/js/script.js"></script>
+<script src="../src/js/clock.js"></script>
+<script src="../src/js/layout.js"></script>
+<script src="../src/js/transport.js"></script>
+<script src="../src/js/renderer.js"></script>
+<script>
+/* Drives a real load + measure, then reports geometry facts as JSON for
+   test/measure.test.js to assert against. */
+(function () {
+  const R = {};
+  const $ = id => document.getElementById(id);
+
+  function report(extra) {
+    Object.assign(R, extra || {});
+    $('out').textContent = 'RESULT:' + JSON.stringify(R) + ':ENDRESULT';
+  }
+
+  try {
+    Renderer.init({ stage: $('stage'), viewport: $('viewport'), track: $('track'), cue: $('cue') });
+
+    Renderer.setFontSize(56);
+    Renderer.setColumnCh(34);
+    Renderer.setLineHeight(1.35);
+    Renderer.setEyeFraction(0.38);
+
+    const model = Script.parse(SAMPLE_SCRIPT);
+    Transport.attach(model);
+    Transport.setCruiseWpm(135);
+    Renderer.load(model);
+    Renderer.setSpeakers(model.speakers);
+
+    const T = Layout.table();
+
+    // Line tops must strictly increase; a repeat means two lines were merged.
+    let topsIncrease = true, minPitch = Infinity, maxPitch = 0;
+    for (let k = 1; k < T.lineCount; k++) {
+      if (!(T.lineTop[k] > T.lineTop[k - 1])) topsIncrease = false;
+    }
+    for (let k = 0; k < T.lineCount; k++) {
+      minPitch = Math.min(minPitch, T.linePitch[k]);
+      maxPitch = Math.max(maxPitch, T.linePitch[k]);
+    }
+
+    // Monotonicity and round-trip over the REAL measured table.
+    let monotone = true, worstBacktrack = 0, worstRoundTrip = 0;
+    let prev = -Infinity;
+    for (let i = 0; i <= T.tokenCount; i += 0.1) {
+      const y = Layout.yAt(i);
+      if (y < prev - 1e-6) { monotone = false; worstBacktrack = Math.max(worstBacktrack, prev - y); }
+      prev = y;
+    }
+    for (let i = 0; i <= T.tokenCount; i += 0.5) {
+      worstRoundTrip = Math.max(worstRoundTrip, Math.abs(Layout.wAt(Layout.yAt(i)) - i));
+    }
+
+    // How many words per line, which is really a legibility check on --column.
+    const perLine = [];
+    for (let k = 0; k < T.lineCount; k++) perLine.push(T.lineFirst[k + 1] - T.lineFirst[k]);
+    const wordsPerLine = perLine.reduce((a, b) => a + b, 0) / Math.max(1, perLine.length);
+
+    Object.assign(R, {
+      ok: true,
+      tokens: T.tokenCount,
+      modelTokens: model.tokens.length,
+      lines: T.lineCount,
+      fractionalTops: (function(){let c=0;for(let k=0;k<T.lineCount;k++)if(Math.abs(T.lineTop[k]-Math.round(T.lineTop[k]))>1e-6)c++;return c;})(),
+      tall: T.tall,
+      contentHeight: Math.round(T.contentHeight),
+      measureMs: Math.round(Layout.measureMs() * 100) / 100,
+      viewportH: $('viewport').clientHeight,
+      eyePx: Renderer.eyePx(),
+      firstLineTop: Math.round(T.lineTop[0] * 100) / 100,
+      topsIncrease, monotone, worstBacktrack,
+      worstRoundTrip: Math.round(worstRoundTrip * 1e6) / 1e6,
+      minPitch: Math.round(minPitch * 100) / 100,
+      maxPitch: Math.round(maxPitch * 100) / 100,
+      wordsPerLine: Math.round(wordsPerLine * 100) / 100,
+      speakerColoured: !!$('track').querySelector('[data-speaker][style*="--speaker"]'),
+    });
+
+    /* Does the position table still describe reality once content-visibility
+       kicks back in? Measurement runs with it forced off, so if the chunks did
+       NOT remember their sizes, everything below the first screen would shift
+       up and the table would be pointing at the wrong pixels. Compare the live
+       rect of tokens spread through the document against yAt(). */
+    let liveDrift = 0, sampled = 0;
+    {
+      const spans = $('track').querySelectorAll('[data-w]');
+      const trackTop = $('track').getBoundingClientRect().top;
+      for (let i = 0; i < spans.length; i += Math.max(1, Math.floor(spans.length / 40))) {
+        const live = spans[i].getBoundingClientRect();
+        if (!live.height) continue;               // genuinely skipped, nothing to compare
+        const idx = Number(spans[i].dataset.w);
+        // Compare against the LINE top, not yAt(): yAt deliberately
+        // interpolates a scroll position across the line, so for a word
+        // partway along one it legitimately differs from that word's box top
+        // by a fraction of the line pitch. The line top is the thing that must
+        // match reality.
+        const lineTop = T.lineTop[T.wordLine[idx]];
+        liveDrift = Math.max(liveDrift, Math.abs((live.top - trackTop) - lineTop));
+        sampled++;
+      }
+    }
+
+    Object.assign(R, {
+      chunks: $('track').querySelectorAll('.chunk').length,
+      liveDrift: Math.round(liveDrift * 100) / 100,
+      liveSampled: sampled,
+    });
+
+    // Publish the static facts before running frames. --dump-dom does not
+    // reliably wait for a rAF loop to finish, so anything reported only at the
+    // end of one may never make it into the dump.
+    report();
+
+    /* Drive the frame path with synthetic 60Hz timestamps rather than rAF:
+       headless Chrome does not run requestAnimationFrame under --dump-dom, and
+       this is deterministic besides. It exercises the real transform code. */
+    const FPS = 60, FRAMES = 120;
+    const seen = [];
+    Transport.play(0);
+    for (let k = 0; k < FRAMES; k++) {
+      Renderer.renderAt(k * (1000 / FPS));
+      seen.push(Renderer.lastTransform());
+    }
+
+    (function publish() {
+      const ys = seen.map(s => {
+        const m = s.match(/translate3d\((?:0px|0),\s*(-?[\d.]+)px/);
+        return m ? parseFloat(m[1]) : NaN;
+      }).filter(v => !isNaN(v));
+
+      const uniq = [...new Set(ys)];
+      let framesMonotone = true;
+      for (let k = 1; k < ys.length; k++) if (ys[k] > ys[k - 1] + 1e-9) framesMonotone = false;
+
+      // Expected travel: 2 seconds at 135 wpm, converted through the position
+      // table. Compares what the renderer drew against what the model says.
+      const uEnd = Transport.positionAt((FRAMES - 1) * (1000 / FPS));
+      const expected = Layout.yAt(Script.indexAt(model, uEnd)) - Layout.yAt(0);
+
+      report({
+        frames: ys.length,
+        distinctYs: uniq.length,
+        fractionalWrites: ys.filter(v => Math.abs(v - Math.round(v)) > 1e-9).length,
+        framesMonotone,
+        travelPx: ys.length ? Math.round((ys[0] - ys[ys.length - 1]) * 100) / 100 : 0,
+        expectedTravelPx: Math.round(expected * 100) / 100,
+        pxPerFrame: ys.length > 1
+          ? Math.round(((ys[0] - ys[ys.length - 1]) / (ys.length - 1)) * 1000) / 1000 : 0,
+        sampleTransform: seen[seen.length - 1] || '',
+      });
+    })();
+  } catch (e) {
+    report({ ok: false, error: String(e && e.stack || e) });
+  }
+})();
+</script>
+</body>
+</html>

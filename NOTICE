@@ -1,0 +1,88 @@
+GottaCue by AstraCogni
+Copyright (C) 2026 AstraCogni
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program, in the file LICENSE. If not, see
+<https://www.gnu.org/licenses/>.
+
+
+WHAT EACH LICENSE COVERS
+------------------------
+
+  - Software (source code, build and packaging scripts, tests, the built
+    app in docs/index.html, the sample script, and the text inside the
+    app, including its Help screen and LLM prompts): GNU AGPL v3 or
+    later, in LICENSE, with the additional terms below.
+  - Documentation (README.md, PROMPTS.md, and the screenshots in
+    docs/media/): Creative Commons Attribution-ShareAlike 4.0
+    International (CC BY-SA 4.0), in LICENSE-DOCS. Credit "GottaCue by
+    AstraCogni" when you reuse it.
+  - The names "GottaCue" and "AstraCogni", and their logos: not licensed
+    under either. See TRADEMARKS.md.
+  - Legal texts (LICENSE, LICENSE-DOCS, NOTICE, TRADEMARKS.md): not
+    covered by either license.
+
+
+ADDITIONAL TERMS UNDER SECTION 7 OF THE GNU AGPL v3
+---------------------------------------------------
+
+These terms are permitted by section 7 of the license. They apply to
+this program and to every work based on it.
+
+1. Attribution (section 7b). You must keep this NOTICE file, and the
+   credit "by AstraCogni" with a link to the original source, in the
+   program's Appropriate Legal Notices: the credit line on its editor
+   screen and its Help screen, or wherever the program displays its name
+   and license.
+
+2. Origin (section 7c). You may not misrepresent the origin of this
+   program or suggest that a modified version is the original. A
+   modified version must be marked as different from the original in a
+   reasonable way: it must say in its interface and its README that it
+   is based on this program by AstraCogni and has been modified, for
+   example "<your name for it>, based on GottaCue by AstraCogni".
+   A copy whose only changes are the web address it is served from and
+   its Source link pointing at that copy's own source does not need this
+   marking, and may keep the name and credit (see TRADEMARKS.md).
+
+3. Publicity (section 7d). You may not use the names of AstraCogni or
+   its authors to endorse or promote a modified version without prior
+   written permission.
+
+4. Trademarks (section 7e). This license grants no rights under
+   trademark law to the names "GottaCue" or "AstraCogni", or to their
+   logos. How they may be used is set out separately in TRADEMARKS.md. This term does not
+   restrict the credit required by term 1 or the statement required by
+   term 2.
+
+
+NETWORK USE (SECTION 13)
+------------------------
+
+If you modify this program and let people use it over a network, for
+example by hosting it as a website, you must offer those users the
+complete source code of your modified version under this same license.
+Keeping the "Source" link in the program's credit line pointed at your
+own modified source is the simplest way to do that.
+
+
+VOICE FOLLOW
+------------
+
+The optional "Follow my voice" feature uses the browser's own speech
+recognition. In its online mode the browser sends the microphone audio
+to the browser maker's service (Google for Chrome, Microsoft for Edge)
+while prompting. In its private mode the browser first downloads a speech
+pack from its maker, once. The program says so wherever the option is
+offered.
+This is a description, not an additional license term.

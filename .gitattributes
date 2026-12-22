@@ -1,0 +1,3 @@
+# Never exported (git archive), so never in a public release: a recording
+# of a person reading. The replay checks that use it skip when it is absent.
+test/fixtures/phone-take-1.json export-ignore

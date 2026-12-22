@@ -1,0 +1,13 @@
+# Release artifact — reproducible with `python3 package.py`
+dist/
+
+# docs/index.html is deliberately NOT ignored: it is the deliverable, and
+# GitHub Pages serves the live demo from docs/.
+
+__pycache__/
+*.py[cod]
+
+.DS_Store
+Thumbs.db
+*.swp
+*~

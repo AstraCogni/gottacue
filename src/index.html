@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026 AstraCogni. SPDX-License-Identifier: AGPL-3.0-or-later. See LICENSE and NOTICE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GottaCue by AstraCogni</title>
+<link rel="stylesheet" href="css/prompter.css">
+</head>
+<body>
+
+<!-- ── Editor ────────────────────────────────────────────────────────────── -->
+<section id="screen-edit" class="screen active">
+  <header class="bar">
+    <h1>GottaCue</h1>
+    <span class="tagline">Your words. Your pace. Your cue.</span>
+    <span id="storage-warn" class="badge warn" hidden>no autosave</span>
+    <button id="btn-help" title="Script format and LLM prompts" aria-label="Help">?<span class="lbl"> Help</span></button>
+    <button id="btn-settings" title="Settings" aria-label="Settings">⚙<span class="lbl"> Settings</span></button>
+    <button id="btn-prompt" class="primary">PROMPT</button>
+  </header>
+
+  <div class="edit-grid">
+    <div class="edit-main">
+      <textarea id="src" spellcheck="false"
+        placeholder="Paste your script here.
+
+NAME: A line starting with an ALL-CAPS name and a colon is a speaker.
+
+*(Italics on their own line are stage direction — read, never spoken, and
+left out of the word count.)*
+
+[PAUSE 2]"></textarea>
+    </div>
+
+    <aside class="panel">
+      <p class="panel-head">This script</p>
+
+      <label>Font
+        <input type="range" id="in-font" min="20" max="120" step="1">
+        <output id="out-font"></output>
+      </label>
+      <label>Speed
+        <input type="range" id="in-wpm" min="80" max="220" step="5">
+        <output id="out-wpm"></output>
+      </label>
+      <label>Width
+        <input type="range" id="in-col" min="18" max="60" step="1">
+        <output id="out-col"></output>
+      </label>
+      <label>Line
+        <input type="range" id="in-line" min="1.1" max="2" step="0.05">
+        <output id="out-line"></output>
+      </label>
+      <label>Reading zone
+        <input type="range" id="in-eye" min="10" max="80" step="1">
+        <output id="out-eye"></output>
+      </label>
+
+      <div class="row">
+        <button id="btn-save-default" class="small">Save as defaults</button>
+        <button id="btn-use-default" class="small">Reset to defaults</button>
+      </div>
+
+      <div class="stats">
+        <div><b id="stat-words">0</b> spoken words</div>
+        <div><b id="stat-time">0:00</b> estimated</div>
+        <div id="stat-speakers" class="muted"></div>
+        <div id="stat-height" class="muted"></div>
+      </div>
+
+      <div class="hint" id="hint-keys"></div>
+
+      <p class="credit">GottaCue by AstraCogni ·
+        <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="license noopener noreferrer">AGPL v3</a> ·
+        <a href="https://github.com/AstraCogni/gottacue" target="_blank" rel="noopener noreferrer">Source</a></p>
+    </aside>
+  </div>
+
+  <div id="preflight" hidden></div>
+</section>
+
+<!-- ── Settings ──────────────────────────────────────────────────────────── -->
+<section id="screen-settings" class="screen">
+  <header class="bar">
+    <h1>Settings</h1>
+    <button id="btn-settings-back" class="primary">Done</button>
+  </header>
+
+  <div class="settings-body">
+    <section class="card">
+      <h2>Defaults</h2>
+      <p class="muted">Where every new script starts. Change them per-script from the editor.</p>
+
+      <label>Speed
+        <input type="range" id="d-wpm" min="80" max="220" step="5">
+        <output id="d-wpm-out"></output>
+      </label>
+      <label>Font
+        <input type="range" id="d-font" min="20" max="120" step="1">
+        <output id="d-font-out"></output>
+      </label>
+      <label>Width
+        <input type="range" id="d-col" min="18" max="60" step="1">
+        <output id="d-col-out"></output>
+      </label>
+      <label>Line height
+        <input type="range" id="d-line" min="1.1" max="2" step="0.05">
+        <output id="d-line-out"></output>
+      </label>
+      <label>Reading zone
+        <input type="range" id="d-eye" min="10" max="80" step="1">
+        <output id="d-eye-out"></output>
+      </label>
+
+      <label class="pick">Countdown
+        <select id="d-countdown">
+          <option value="0">Off</option>
+          <option value="3">3 seconds</option>
+          <option value="5">5 seconds</option>
+          <option value="10">10 seconds</option>
+        </select>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="d-beep">
+        Audible countdown
+        <span class="note">Off by default — the camera mic will record the beeps into your take.</span>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="d-slate-start">
+        Play sync tones when I press PROMPT
+        <span class="note">Turn this off to slate only on demand, with the button or the S key.</span>
+      </label>
+
+      <label class="pick">How many bursts
+        <select id="d-slate">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+        </select>
+      </label>
+
+      <label class="pick">Tone
+        <select id="d-slate-tone">
+          <option value="warm">Warm</option>
+          <option value="bright">Bright</option>
+        </select>
+      </label>
+      <p class="note">Warm is a soft two-note chime. Bright is harsher but carries
+      further in a noisy room. Neither affects how well takes line up — that comes
+      from the click at the start of each burst, not the tone.</p>
+
+      <label class="check">
+        <input type="checkbox" id="d-slate-flash">
+        Flash the screen white with each burst
+        <span class="note">Adds a visual sync point for a second camera. Off by default —
+        it is a full-screen strobe, which is startling if you are not expecting it.</span>
+      </label>
+
+      <div class="row">
+        <button id="btn-slate-test" class="small">Test tone</button>
+        <span id="slate-status" class="note"></span>
+      </div>
+
+      <p class="note slate-note">
+        <b>Start recording before you press PROMPT.</b> The tones are a clapperboard:
+        they only line your cameras up if every device was already rolling when they
+        played. Three sharp ticks one second apart — the spacing is deliberate, so a
+        recorder whose clock drifts shows it immediately rather than at minute four.
+      </p>
+
+      <label class="pick">Follow my voice
+        <select id="d-voice">
+          <option value="off">Off</option>
+          <option value="local">On, private (experimental)</option>
+          <option value="cloud">On, online</option>
+        </select>
+      </label>
+      <p class="note" id="voice-status"></p>
+      <button class="small" id="btn-voice-install" hidden>Download the speech pack</button>
+      <p class="note">If following lags or loses you, <button class="small" id="btn-voice-log">Save a voice log</button>
+      right after the take. It records what the recognizer sent and when, including the words it
+      heard, so a bug report can show exactly where it went wrong. It stays on this device unless
+      you share the file.</p>
+      <p class="note">
+        The scroll moves at your pace, stops on your line when you pause or go off
+        script, and picks you up again when you read any line. Nothing to press at a
+        speaker change. <kbd>V</kbd> turns it on and off mid-take. Pressing a key or
+        dragging always wins, and it listens from wherever you move to.
+      </p>
+
+      <label class="check">
+        <input type="checkbox" id="d-park">
+        Wait at each speaker change
+        <span class="note">For two-person scripts. The scroll stops when the line passes to
+        the other person and waits for a press, because only you two know when they have
+        finished. Ignored on scripts with one voice, and while following your voice —
+        then the next person starting to speak is the cue.</span>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="d-mirror">
+        Mirror by default
+        <span class="note">For teleprompter glass / a beamsplitter. Flips the text horizontally; the controls stay readable.</span>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Remote &amp; keys</h2>
+      <p class="muted">
+        Presenter remotes are just keyboards, so anything that sends a keystroke works —
+        including two remotes at once, one per person. If a button does nothing, click
+        <b>Set</b> and press it.
+      </p>
+      <div id="keymap-list" class="keymap"></div>
+      <div class="row">
+        <button id="btn-keys-reset" class="small">Reset to built-in keys</button>
+      </div>
+      <p class="note">
+        Escape is deliberately not a single-press exit — presenter remotes send it for
+        “end show”, and losing the prompter mid-take would be worse than useless.
+        One press pauses; two in a row exits.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Storage</h2>
+      <p class="muted" id="storage-state"></p>
+      <div class="row">
+        <button id="btn-export" class="small">Export everything</button>
+        <button id="btn-import" class="small">Import…</button>
+        <button id="btn-forget" class="small danger">Forget saved data</button>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <p class="note">
+        Your script and settings stay on this machine — there is no account and the app never
+        uploads them. Follow my voice is separate: its online mode sends microphone audio to the
+        browser maker while you prompt, and its private mode has the browser download a speech
+        pack once.
+        Export writes one JSON file with your script and settings.
+      </p>
+    </section>
+  </div>
+</section>
+
+<!-- ── Help ──────────────────────────────────────────────────────────────── -->
+<section id="screen-help" class="screen">
+  <header class="bar">
+    <h1>Script format</h1>
+    <button id="btn-help-back" class="primary">Done</button>
+  </header>
+
+  <div class="settings-body">
+    <section class="card">
+      <h2>What the app understands</h2>
+      <p class="muted">Plain text works on its own. Everything below is optional.</p>
+      <div id="help-format" class="fmt"></div>
+      <p class="note">Blank lines separate blocks. Line breaks inside a block do not matter,
+      so wrap wherever is convenient. Headings and stage direction are left out of the word
+      count and the timing, because you do not say them.</p>
+    </section>
+
+    <section class="card">
+      <h2>Things that get read aloud by mistake</h2>
+      <p class="muted">Each of these is spoken as literal punctuation. The link one is
+      the nastiest — it looks harmless.</p>
+      <div id="help-pitfalls" class="fmt"></div>
+    </section>
+
+    <section class="card wide">
+      <h2>Let an LLM format it for you</h2>
+      <p class="muted">Copy one of these, paste it into ChatGPT, Claude or Gemini with your
+      draft underneath, and paste the result back into the editor.</p>
+      <div id="help-prompts"></div>
+    </section>
+
+    <section class="card">
+      <h2>About</h2>
+      <p class="tagline-about">Your words. Your pace. Your cue.</p>
+      <p class="credit">GottaCue by AstraCogni ·
+        <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="license noopener noreferrer">AGPL v3</a> ·
+        <a href="https://github.com/AstraCogni/gottacue" target="_blank" rel="noopener noreferrer">Source</a></p>
+      <p class="muted">Free software. Anyone may use it, including companies, schools and
+      paid productions, and may change it and share it. A changed version must share its
+      source under the same license, keep this credit, take a name of its own, and say it is
+      based on GottaCue by AstraCogni. The full terms are in the LICENSE and NOTICE files with the source.</p>
+    </section>
+  </div>
+</section>
+
+<!-- ── Prompter ──────────────────────────────────────────────────────────── -->
+<section id="screen-prompt" class="screen">
+  <div id="stage">
+    <div id="viewport">
+      <div id="track"></div>
+      <div id="cue" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <!-- Outside #stage on purpose: mirror mode must never flip the controls. -->
+  <div id="flash" hidden aria-hidden="true"></div>
+  <div id="countdown" hidden></div>
+  <div id="waiting" hidden aria-live="polite"></div>
+  <div id="hud">
+    <span id="hud-state">paused</span>
+    <span id="hud-wpm"></span>
+    <span id="hud-voice" hidden></span>
+    <span id="hud-mirror" hidden>mirrored</span>
+    <span id="hud-left"></span>
+    <span id="hud-warn" class="warn" hidden></span>
+    <button id="btn-exit" class="hud-btn touch-only" title="Back to the editor">Done</button>
+    <button id="btn-slate" class="hud-btn"
+            title="Slate, count in, and roll (S)" aria-label="Slate and roll">◉ Slate<span class="lbl"> &amp; roll</span></button>
+  </div>
+</section>
+
+<script src="js/sample.js"></script>
+<script src="js/prompts.js"></script>
+<script src="js/script.js"></script>
+<script src="js/aligner.js"></script>
+<script src="js/clock.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/transport.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/persist.js"></script>
+<script src="js/keys.js"></script>
+<script src="js/touch.js"></script>
+<script src="js/countdown.js"></script>
+<script src="js/slate.js"></script>
+<script src="js/help.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

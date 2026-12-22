@@ -1,0 +1,463 @@
+/* Copyright (C) 2026 AstraCogni. SPDX-License-Identifier: AGPL-3.0-or-later. See LICENSE and NOTICE. */
+/* ─────────────────────────────────────────────────────────────────────────────
+   GottaCue — styles
+
+   Two screens on one DOM. The prompter is sized in vw/vh and read from across a
+   room; the editor is sized in px and read at arm's length.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #101114;
+  --fg: #e9ecf1;
+  --dim: #8b93a1;
+  --edge: #262a32;
+  --accent: #4da3ff;
+  --warn: #ffb454;
+
+  /* Six speaker colours, chosen to stay separable on black at low brightness
+     and to survive being read from six feet away. */
+  --sp1: #7fd4ff;
+  --sp2: #ffd479;
+  --sp3: #9be59a;
+  --sp4: #ff9db0;
+  --sp5: #c9a8ff;
+  --sp6: #ffb07c;
+}
+
+/* The UA stylesheet's `[hidden] { display: none }` loses to any explicit
+   display in author CSS, and several things this app toggles are flex or grid
+   containers. Without this the hide is a silent no-op — and jsdom cannot catch
+   it, because getComputedStyle reports display:none for [hidden] regardless of
+   the author cascade. This has shipped as a real bug before: the hide simply
+   does nothing, and no amount of DOM testing notices. */
+[hidden] { display: none !important; }
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0; height: 100%;
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overscroll-behavior: none;
+}
+
+.screen { display: none; height: 100%; }
+.screen.active { display: flex; flex-direction: column; }
+
+/* ── Editor ───────────────────────────────────────────────────────────────── */
+
+.bar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 12px 16px; border-bottom: 1px solid var(--edge);
+}
+.bar h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .04em; }
+.bar .tagline { color: var(--dim); font-size: 12px; white-space: nowrap; }
+@media (max-width: 720px) { .bar .tagline { display: none; } }
+.tagline-about { font-weight: 600; margin: 0 0 4px; }
+.bar .primary { margin-left: auto; }
+
+button {
+  font: inherit; color: var(--fg);
+  background: #1b1e25; border: 1px solid var(--edge); border-radius: 8px;
+  padding: 8px 16px; cursor: pointer;
+}
+button:hover { border-color: #3a414d; }
+button.primary {
+  background: var(--accent); border-color: var(--accent); color: #06121f;
+  font-weight: 700; letter-spacing: .06em; padding: 10px 28px;
+}
+
+.edit-grid { flex: 1; display: grid; grid-template-columns: 1fr 260px; min-height: 0; }
+.edit-main { min-height: 0; display: flex; }
+
+#src {
+  flex: 1; resize: none; border: 0; outline: 0;
+  background: #0c0d10; color: var(--fg);
+  padding: 20px 24px;
+  font: 15px/1.7 ui-monospace, "Cascadia Code", Consolas, monospace;
+  tab-size: 4;
+}
+
+.panel {
+  border-left: 1px solid var(--edge); padding: 16px;
+  display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+}
+.panel label {
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px;
+  align-items: center; font-size: 13px; color: var(--dim);
+}
+.panel label input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.panel output { font-variant-numeric: tabular-nums; color: var(--fg); }
+
+.stats {
+  margin-top: auto; padding-top: 14px; border-top: 1px solid var(--edge);
+  font-size: 13px; color: var(--dim); display: grid; gap: 4px;
+}
+.stats b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.muted { color: var(--dim); }
+.credit { color: var(--dim); font-size: 12px; margin: 14px 0 0; }
+.credit a { color: inherit; }
+.hint { font-size: 12px; color: var(--dim); line-height: 1.6; }
+
+#preflight {
+  border-top: 1px solid var(--edge); padding: 10px 16px;
+  font-size: 13px; color: var(--warn); max-height: 22vh; overflow-y: auto;
+}
+#preflight div { padding: 2px 0; }
+
+/* ── Prompter ─────────────────────────────────────────────────────────────── */
+
+#screen-prompt { background: #000; }
+
+#stage {
+  --font-size: 56px;
+  --line-height: 1.35;
+  --column: 34ch;
+  position: fixed; inset: 0;
+}
+
+#viewport {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  background: #000;
+  contain: strict;
+  touch-action: none;          /* we own vertical panning */
+  cursor: none;
+}
+
+#stage.mirror-x #viewport { transform: scaleX(-1); }
+
+#track {
+  /* Positioned so overlays can be placed against it. NOT for measurement —
+     the measure pass reads viewport-relative rects precisely so that it does
+     not depend on offsetParent. See layout.js. */
+  position: relative;
+  width: var(--column);
+  max-width: 92vw;
+  margin: 0 auto;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  font-weight: 600;
+  letter-spacing: .005em;
+  color: var(--fg);
+}
+
+.block {
+  /* Bounds relayout cost when the font size changes. Note this makes the block
+     a containing block, so offsetParent for the word spans is the BLOCK, not
+     #track — which is exactly why layout.js measures with rects instead. */
+  contain: layout style;
+  margin: 0 0 .55em;
+}
+.b-heading { color: var(--dim); font-size: .55em; letter-spacing: .14em; text-transform: uppercase; }
+.b-break { height: .6em; }
+
+/* Hanging indent, so wrapped dialogue lines clear the name. The label is
+   inline-block and in normal flow, which keeps the line-box count matching the
+   word groups the measure pass finds. */
+.b-speech { padding-left: 6em; text-indent: -6em; color: var(--speaker, var(--fg)); }
+.b-speech .who {
+  display: inline-block; width: 6em; text-indent: 0;
+  font-size: .5em; letter-spacing: .1em; vertical-align: baseline;
+  opacity: .75;
+}
+
+/* Speakers differ by COLOUR ONLY. Never font-weight — that would reflow the
+   entire script every time the highlight moves. */
+.unspoken, .b-direction { color: var(--dim); font-style: italic; font-weight: 500; }
+.cue {
+  color: var(--warn); opacity: .7;
+  font-size: .55em; letter-spacing: .08em;
+}
+.b { font-weight: 800; }
+.i { font-style: italic; }
+
+#cue {
+  position: absolute; left: 0; right: 0; height: 0;
+  border-top: 2px solid rgba(77, 163, 255, .35);
+  pointer-events: none;
+}
+#cue::before, #cue::after {
+  content: ''; position: absolute; top: -7px;
+  border: 6px solid transparent;
+}
+#cue::before { left: 0; border-left-color: rgba(77, 163, 255, .55); }
+#cue::after { right: 0; border-right-color: rgba(77, 163, 255, .55); }
+
+#hud {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  display: flex; gap: 20px; align-items: center;
+  padding: 8px 16px;
+  font: 13px/1 ui-monospace, Consolas, monospace;
+  color: var(--dim); background: linear-gradient(transparent, rgba(0,0,0,.85));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#hud .warn { color: var(--warn); }
+#hud-left { margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* ── Long scripts ─────────────────────────────────────────────────────────── */
+
+/* A 1000-word script measures 18,869px tall and a 1500-word one 27,160px, both
+   past the ~16,384px single-texture limit some drivers have.
+
+   No mitigation is shipped, because the measured cost says none is needed: at
+   5,000 words (89,264px) the script still measures in 3.6ms, loads in 19ms,
+   costs ~1.5us per frame, and the position map stays monotone. Chrome tiles
+   tall layers rather than failing on them.
+
+   content-visibility on chunk wrappers was built and then removed. It is worth
+   recording WHY, because the first attempt to evaluate it was wrong: the check
+   compared live word rects against yAt(), and yAt deliberately interpolates a
+   scroll position across a line rather than returning a word's box top, so it
+   reported ~71px of "drift" even with no chunking at all. Against the corrected
+   check (compare to the line top) the baseline is 0.
+
+   The honest reason it is not here: rasterisation savings cannot be measured
+   headlessly, so it is an optimisation with an unproven benefit that adds a
+   force-visible-then-release dance around every measure pass. If a real machine
+   stutters on a long script, measure it there first. Renderer warns on the
+   console past MAX_LAYER_PX, and test/measure.test.js asserts the position
+   table matches live geometry exactly. */
+
+#stage.hide-cursor #viewport { cursor: none; }
+#viewport { cursor: default; }
+
+/* ── Countdown ────────────────────────────────────────────────────────────── */
+
+#countdown {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font: 700 22vh/1 system-ui, sans-serif;
+  color: var(--accent);
+  background: rgba(0, 0, 0, .78);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Editor extras ────────────────────────────────────────────────────────── */
+
+.badge {
+  font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor;
+}
+.badge.warn { color: var(--warn); }
+.warn { color: var(--warn); }
+
+.panel-head {
+  margin: 0; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--dim);
+}
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+button.small { padding: 6px 10px; font-size: 12px; border-radius: 6px; }
+button.danger { color: #ff8a8a; border-color: #4a2a2a; }
+button:disabled { opacity: .4; cursor: default; }
+
+/* ── Settings ─────────────────────────────────────────────────────────────── */
+
+.settings-body {
+  flex: 1; overflow-y: auto; padding: 20px;
+  display: grid; gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  align-content: start;
+}
+.card {
+  border: 1px solid var(--edge); border-radius: 12px; padding: 18px;
+  display: flex; flex-direction: column; gap: 12px; background: #0e1013;
+}
+.card h2 { margin: 0; font-size: 14px; letter-spacing: .04em; }
+.card p { margin: 0; font-size: 13px; line-height: 1.55; }
+.card label { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; color: var(--dim); }
+.card label input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.card output { color: var(--fg); font-variant-numeric: tabular-nums; }
+.card label.pick, .card label.check { grid-template-columns: auto 1fr; }
+.card label.check { align-items: start; color: var(--fg); }
+.card label.check input { margin-top: 3px; }
+.card select {
+  font: inherit; color: var(--fg); background: #1b1e25;
+  border: 1px solid var(--edge); border-radius: 6px; padding: 5px 8px;
+}
+.note { font-size: 12px; color: var(--dim); line-height: 1.5; }
+.card label.check .note { grid-column: 2; }
+
+.keymap { display: flex; flex-direction: column; gap: 4px; }
+.keyrow {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px;
+  align-items: center; padding: 5px 0; border-bottom: 1px solid #1a1d23;
+}
+.keyact { font-size: 13px; }
+.keykeys { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+kbd {
+  font: 11px/1 ui-monospace, Consolas, monospace;
+  background: #1b1e25; border: 1px solid var(--edge); border-bottom-width: 2px;
+  border-radius: 4px; padding: 4px 6px; color: var(--fg);
+}
+.unbound { font-size: 12px; color: var(--dim); font-style: italic; }
+button.bind.listening { border-color: var(--accent); color: var(--accent); }
+
+
+
+/* ── Slate ────────────────────────────────────────────────────────────────── */
+
+/* Full-frame white, shown for a couple of frames with each sync burst. If the
+   screen is close enough to light your face, this puts a brightness spike on
+   the subject, which gives a VISUAL sync point to line cameras up on — the
+   flash is the clapper board, the tick is the clap.
+
+   Outside #stage, so mirror mode never touches it, and above the countdown. */
+#flash {
+  position: fixed; inset: 0;
+  background: #fff;
+  z-index: 40;
+  pointer-events: none;
+}
+
+#countdown { z-index: 30; }
+
+.hud-btn {
+  /* A real touch target: this is the re-take button, and it gets pressed on a
+     touchscreen, at arm's length, between takes. 44px is the floor. Dimmed at
+     rest so it does not compete with the script, full strength on approach. */
+  margin-left: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+  font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: .04em;
+  border-radius: 10px;
+  border-color: #33465c;
+  color: var(--accent);
+  background: rgba(20, 30, 44, .82);
+  opacity: .55;
+  transition: opacity .15s ease, border-color .15s ease;
+  pointer-events: auto;      /* #hud is pointer-events:none */
+}
+.hud-btn:hover, .hud-btn:focus-visible { opacity: 1; border-color: var(--accent); }
+.hud-btn:active { transform: translateY(1px); }
+/* No Esc key on a phone: touch screens get a visible way out. */
+.touch-only { display: none; }
+@media (pointer: coarse) { .touch-only { display: inline-block; } }
+#btn-exit + #btn-slate { margin-left: 8px; }
+
+#hud { padding: 8px 16px 10px; }
+
+.slate-note {
+  border-left: 2px solid var(--warn);
+  padding-left: 10px;
+}
+
+/* ── Waiting at a speaker change ──────────────────────────────────────────── */
+
+/* A pill, not bare text: this sits on top of the script, and unbacked letters
+   over 52px type are unreadable — which defeats the point of a prompt that is
+   meant to be legible from across a room. */
+#waiting {
+  /* Positioned from JS, just above the reading marker: that band holds text
+     you have already spoken, so covering it costs nothing, and it is where the
+     eye already is. Anywhere lower would sit on words you still have to read. */
+  position: fixed; left: 0; right: 0;
+  top: 0;
+  transform: translateY(-120%);
+  width: fit-content;
+  margin: 0 auto;
+  padding: .55em 1.5em;
+  border-radius: 999px;
+  text-align: center;
+  font: 600 2.6vh/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: .16em;
+  color: var(--accent);
+  background: rgba(6, 12, 20, .88);
+  border: 1px solid rgba(77, 163, 255, .45);
+  box-shadow: 0 6px 30px rgba(0, 0, 0, .75);
+  pointer-events: none;
+  animation: waitPulse 1.6s ease-in-out infinite;
+}
+@keyframes waitPulse { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
+
+/* The reading marker goes bright while parked, so it is obvious from across a
+   room that the scroll is waiting for a person rather than simply stopped. */
+#stage.parked #cue { border-top-color: rgba(77, 163, 255, .95); }
+
+@media (prefers-reduced-motion: reduce) {
+  #waiting { animation: none; opacity: .9; }
+}
+
+/* ── Help ─────────────────────────────────────────────────────────────────── */
+
+.card.wide { grid-column: 1 / -1; }
+
+/* Two columns, not auto-fit: help has only two narrow cards plus a full-width
+   one, and auto-fit made three tracks on a wide screen, leaving a dead column. */
+#screen-help .settings-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 940px) {
+  #screen-help .settings-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+.fmt { display: flex; flex-direction: column; gap: 2px; }
+.fmt-row {
+  display: grid; grid-template-columns: minmax(150px, 34%) 1fr; gap: 12px;
+  align-items: baseline; padding: 6px 0; border-bottom: 1px solid #1a1d23;
+  font-size: 13px;
+}
+.fmt-row code {
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  color: var(--fg); word-break: break-word;
+}
+.fmt-row code.bad { color: #ff9b9b; }
+.fmt-row span { color: var(--dim); line-height: 1.5; }
+
+details.prompt { border-top: 1px solid var(--edge); padding: 10px 0; }
+details.prompt summary {
+  cursor: pointer; font-size: 13px; font-weight: 600; padding: 4px 0;
+}
+details.prompt summary::marker { color: var(--accent); }
+details.prompt pre {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  background: #0c0d10;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font: 12px/1.55 ui-monospace, Consolas, monospace;
+  color: var(--dim);
+  white-space: pre-wrap;
+  max-height: 42vh;
+  overflow-y: auto;
+}
+
+/* ── Phones ── last in the file on purpose: these must win over the desktop
+   rules above, which have the same specificity. ─────────────────────────── */
+
+@media (max-width: 720px) {
+  /* Phone: the script box gets most of the first screen, and the panel
+     scrolls up under it, rather than the panel squeezing the box shut. */
+  #screen-edit.active { overflow-y: auto; }
+  .edit-grid { flex: none; grid-template-columns: 1fr; grid-template-rows: minmax(55vh, auto) auto; }
+  .panel { border-left: 0; border-top: 1px solid var(--edge); }
+  .bar { gap: 8px; padding: 10px 12px; }
+  .bar button { white-space: nowrap; padding: 8px 12px; }
+  .bar button.primary { padding: 10px 18px; }
+  /* Voice follow adds two items; on a phone the bar takes a second row
+     rather than pushing the buttons off the edge. */
+  #hud { gap: 6px 12px; padding: 6px 10px 8px; font-size: 12px; flex-wrap: wrap; }
+  #hud > span { white-space: nowrap; }
+  .hud-btn { margin-left: 6px; padding: 0 12px; white-space: nowrap; }
+  .hud-btn .lbl { display: none; }
+  #waiting { letter-spacing: .05em; max-width: calc(100vw - 16px); white-space: nowrap; padding: .55em 1em; }
+}
+@media (max-width: 440px) {
+  /* Narrow phones: Help and Settings become their icons. */
+  .bar .lbl { display: none; }
+  .bar button:not(.primary) { min-width: 44px; padding: 8px 10px; }
+  .bar button.primary { padding: 10px 14px; letter-spacing: .03em; }
+  .bar h1 { letter-spacing: 0; }
+}
